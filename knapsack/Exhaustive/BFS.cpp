@@ -1,5 +1,6 @@
 
 #include "../../knpsack.hpp"
+#include "../../include/Benchmark.hpp"
 #include <queue>
 #include <vector>
 
@@ -60,4 +61,9 @@ KnapsackResult solveBFS(const KnapsackInstance& instance) {
     }
 
     return best;
+}
+
+int main() {
+    Benchmark benchmark(solveBFS);
+    benchmark.executeBenchmark("BFS");
 }

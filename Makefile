@@ -22,15 +22,16 @@ ALGORITHM_BINS = \
 	$(BUILD_DIR)/Recursive$(EXE) \
 	$(BUILD_DIR)/IterativeDFS$(EXE) \
 	$(BUILD_DIR)/RecursiveDFS$(EXE) \
+	$(BUILD_DIR)/BFS$(EXE) \
 	$(BUILD_DIR)/Strategy1$(EXE) \
 	$(BUILD_DIR)/Strategy2$(EXE) \
 	$(BUILD_DIR)/Strategy3$(EXE)
 
-.PHONY: help all dynamic exhaustive fractional iterative Recursive IterativeDFS RecursiveDFS Strategy1 Strategy2 Strategy3 clean
+.PHONY: help all dynamic exhaustive fractional iterative Recursive IterativeDFS RecursiveDFS BFS Strategy1 Strategy2 Strategy3 clean
 
 help:
 	@echo Run one algorithm benchmark with:
-	@echo   make iterative ^| Recursive ^| IterativeDFS ^| RecursiveDFS ^| Strategy1 ^| Strategy2 ^| Strategy3
+	@echo   make iterative ^| Recursive ^| IterativeDFS ^| RecursiveDFS ^| BFS ^| Strategy1 ^| Strategy2 ^| Strategy3
 
 all: $(ALGORITHM_BINS)
 
@@ -47,6 +48,9 @@ $(BUILD_DIR)/IterativeDFS$(EXE): knapsack/Exhaustive/IterativeDFS.cpp $(BENCHMAR
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/RecursiveDFS$(EXE): knapsack/Exhaustive/RecursiveDFS.cpp $(BENCHMARK_SOURCES) | $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $@
+
+$(BUILD_DIR)/BFS$(EXE): knapsack/Exhaustive/BFS.cpp $(BENCHMARK_SOURCES) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $@
 
 $(BUILD_DIR)/Strategy1$(EXE): FractionalKnapsack/Strategy1.cpp $(BENCHMARK_SOURCES) | $(BUILD_DIR)
@@ -70,6 +74,9 @@ IterativeDFS: $(BUILD_DIR)/IterativeDFS$(EXE)
 RecursiveDFS: $(BUILD_DIR)/RecursiveDFS$(EXE)
 	$(RUN_PREFIX)$(BUILD_DIR)/RecursiveDFS$(EXE)
 
+BFS: $(BUILD_DIR)/BFS$(EXE)
+	$(RUN_PREFIX)$(BUILD_DIR)/BFS$(EXE)
+
 Strategy1: $(BUILD_DIR)/Strategy1$(EXE)
 	$(RUN_PREFIX)$(BUILD_DIR)/Strategy1$(EXE)
 
@@ -80,7 +87,7 @@ Strategy3: $(BUILD_DIR)/Strategy3$(EXE)
 	$(RUN_PREFIX)$(BUILD_DIR)/Strategy3$(EXE)
 
 dynamic: $(BUILD_DIR)/iterative$(EXE) $(BUILD_DIR)/Recursive$(EXE)
-exhaustive: $(BUILD_DIR)/IterativeDFS$(EXE) $(BUILD_DIR)/RecursiveDFS$(EXE)
+exhaustive: $(BUILD_DIR)/IterativeDFS$(EXE) $(BUILD_DIR)/RecursiveDFS$(EXE) $(BUILD_DIR)/BFS$(EXE)
 fractional: $(BUILD_DIR)/Strategy1$(EXE) $(BUILD_DIR)/Strategy2$(EXE) $(BUILD_DIR)/Strategy3$(EXE)
 
 clean:
