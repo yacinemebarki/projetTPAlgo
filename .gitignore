@@ -1,6 +1,5 @@
 # Large datasets
 knapsack_dataset_students/
-result/
 result/data/Strategy3/items.csv
 result/data/Strategy2/items.csv
 result/data/RecursiveDFS/items.csv
