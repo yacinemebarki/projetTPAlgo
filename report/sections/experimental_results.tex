@@ -1,0 +1,144 @@
+\section{Experimental results}
+\label{sec:results}
+
+\subsection{Aggregate execution times}
+Table~\ref{tab:result-times} gives mean recorded execution time by item count.
+The times are in nanoseconds and plotted on logarithmic axes where the
+values span multiple orders of magnitude. A blank cell indicates no usable
+recorded timing; it does not mean zero time. Coverage varies substantially
+for the exact algorithms, so rankings at a size should be based on matched
+instance IDs whenever the question is a direct algorithm comparison.
+
+\input{tables/results_by_n.tex}
+
+\subsection{Exhaustive search}
+\begin{figure}[H]
+\centering
+\ExhaustiveRuntimePlot
+\caption{Mean nanoseconds for BFS, iterative DFS, and recursive DFS on their
+1,837 common usable instance IDs. The logarithmic vertical axis makes both
+small and large means visible.}
+\label{fig:exhaustive}
+\end{figure}
+Recursive DFS is fastest in the matched aggregate at both measured sizes,
+$n=10$ and $n=20$. At $n=20$, the means are approximately 2.77 million ns
+for recursive DFS, 145 million ns for iterative DFS, and 372 million ns for
+BFS. This observation is consistent with the data structure costs: the
+recursive solver mutates two bit vectors and copies a best bitmap only when
+improved, while the other solvers copy a selected-item vector into child
+states. However, elapsed times alone do not prove that copying is the sole
+cause; hardware counters and controlled profiling are unavailable.
+
+All three returned the same recorded objective value for the 1,837 shared
+IDs. Coverage ends at $n=20$ for the three-way comparison; iterative DFS has
+22 usable records and recursive DFS 961 at $n=30$. Therefore the results do
+not demonstrate exhaustive scalability to larger item counts. The growth
+between $n=10$ and $n=20$ is compatible with exponential enumeration, but
+the benchmark range is too short to estimate an asymptotic curve.
+
+\subsection{Dynamic programming}
+\begin{figure}[H]
+\centering
+\DynamicRuntimePlot
+\caption{Existing top-down and bottom-up mean times by item count. Coverage
+differs, and the $n=2{,}500$ bottom-up point is based on only two instances.}
+\label{fig:dp}
+\end{figure}
+At $n=10$, top-down has lower mean time (75,404 ns against 111,190 ns).
+From $n=20$ through $n=400$, bottom-up has lower aggregate mean time, and
+its recorded coverage is wider. The two methods return equal objective
+values on 8,689 shared IDs. Top-down's hash maps can avoid unvisited states,
+but their allocation and lookup costs can outweigh that benefit when many
+states are needed. Bottom-up performs predictable array accesses and avoids
+recursive calls, but scans a capacity range for every item. The data support
+bottom-up as the practical choice for the measured common range, not as a
+universal winner. The two bottom-up results at $n=2{,}500$ are explicitly
+too few for a stable population-level timing claim.
+
+\subsection{One fully traceable recorded instance}
+Instance \texttt{KB000001} is labeled \texttt{uncorrelated}, has $n=10$, and
+has source capacity 2,382. It is present in the exhaustive, top-down, and
+fractional result files; it is absent from the bottom-up timing file. The
+recorded row-level values are shown exactly below.
+\begin{table}[H]
+\centering
+\small
+\caption{Recorded outcomes for source instance KB000001. Times are ns.}
+\label{tab:example-instance}
+\begin{tabular}{lrrl}
+\toprule
+Algorithm & Time (ns) & Total value & Status\\
+\midrule
+BFS & 290,863 & 3,310 & Recorded\\
+Iterative DFS & 57,683 & 3,310 & Recorded\\
+Recursive DFS & 8,630 & 3,310 & Recorded\\
+Top-down DP & 82,110 & 3,310 & Recorded\\
+Bottom-up DP & -- & -- & No row for this ID\\
+Highest value & 50,411 & 3,269.21 & Recorded\\
+Lowest weight & 9,784 & 2,687.64 & Recorded\\
+Value/weight ratio & 3,582 & 3,502.04 & Recorded\\
+\bottomrule
+\end{tabular}
+\end{table}
+The 0/1 solvers agree on objective value for this instance. This one record
+does not overturn the size-level fractional runtime result: here Strategy3
+is also fastest, but across all sizes Strategy1 has the lowest aggregate
+mean. Fractional total weight is reported as 2,382 for each strategy.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Recorded selected items for KB000001. Fraction $1$ means whole item;
+the last entry in each row is the partial item when present.}
+\label{tab:example-selection}
+\begin{tabularx}{\linewidth}{l X r}
+\toprule
+Algorithm & Selected item IDs and recorded fractions & Recorded value\\
+\midrule
+0/1 solvers & 1, 3, 5, 8, 10 (all whole) & 3,310\\
+Highest value & 5 (1), 8 (1), 10 (1), 4 (1), 9 (0.108553) & 3,269.21\\
+Lowest weight & 5 (1), 3 (1), 8 (1), 1 (1), 7 (1), 6 (0.44) & 2,687.64\\
+Value/weight & 5 (1), 8 (1), 3 (1), 10 (1), 4 (0.670483) & 3,502.04\\
+\bottomrule
+\end{tabularx}
+\end{table}
+The differing fractional selections make the modeling distinction visible:
+the heuristics use different orderings, and the density-based method uses
+the remaining capacity on item 4. Selected item IDs are not expected to
+match across algorithms; objective value is the appropriate comparison.
+
+\subsection{Fractional runtime and solution quality}
+\begin{figure}[H]
+\centering
+\FractionalRuntimePlot
+\caption{Mean fractional-strategy runtime over all 15,000 source instances,
+in nanoseconds. The logarithmic vertical axis covers the large runtime range.}
+\label{fig:fractional-runtime}
+\end{figure}
+All three strategies have complete usable coverage: 1,000 instances at each
+of 15 sizes. Highest-value-first has the lowest aggregate mean at every
+listed size. The ratio strategy is consistently slower in these aggregates,
+but sorting by density solves a more demanding ordering rule and returns
+the optimal fractional objective.
+
+\begin{figure}[H]
+\centering
+\FractionalQualityPlot
+\caption{Mean per-instance value relative to the ratio strategy. A value of
+one is the ratio strategy's reference.}
+\label{fig:fractional-quality}
+\end{figure}
+Across 15,000 paired instances, Strategy3's recorded value is never below
+either heuristic. It strictly exceeds highest-value-first on 8,474 IDs and
+ties on 6,526; it strictly exceeds lowest-weight-first on 10,449 IDs and
+ties on 4,551. The plotted per-instance value ratios are near 0.92 for
+highest-value-first and near 0.915 for lowest-weight-first, showing a
+persistent recorded quality gap. This is consistent with the exchange
+proof, but the proof—not the plotted average—is what establishes optimality.
+
+\subsection{Memory evidence}
+There is no memory graph because no reliable memory measurement exists in the
+benchmark outputs. Any visual comparison of measured memory would therefore
+be fabricated. Theoretical state-memory bounds are given in
+Table~\ref{tab:complexities}; they must not be presented as observed
+consumption.

@@ -1,0 +1,200 @@
+\section{Algorithm design and implementation}
+\label{sec:design}
+
+This section follows the repository implementations rather than presenting
+unqualified textbook variants. The benchmark calls each solver through a
+function interface using an instance passed by value. The exhaustive methods
+explicitly reject an include transition when it would exceed capacity. The
+dynamic programs use integer conversions for capacity and item weights; this
+is consistent with the provided integer-valued dataset but is a relevant
+implementation constraint for other input domains.
+
+\subsection{Exhaustive search: common decision tree}
+At depth $i$, a node represents decisions for the first $i$ items and stores
+the current weight and value. The next level has two possible children:
+exclude item $i+1$, or include it if the resulting weight is at most $W$.
+Exclusion is always feasible; an overweight include child is never inserted
+or visited. A complete path corresponds to one feasible subset. The solver
+keeps the feasible state with largest recorded value.
+
+\paragraph{Recursive DFS.}
+\texttt{RecursiveDFS} maintains \texttt{currentTaken} and \texttt{bestTaken}
+bit vectors in file-scope storage. Its helper receives the item vector,
+current index, remaining capacity, and current value. It explores the include
+branch first when feasible, resets the current bit after returning, and then
+explores exclusion. At the leaf it copies the current bit vector if the value
+improves the best. Recursion depth is $n$; the algorithm does not use a
+value-bound pruning rule. Its global vectors also mean simultaneous calls
+are not reentrant.
+
+\begin{verbatim}
+search(i, remaining, value):
+  if i == n:
+    if value > bestValue:
+      bestValue = value
+      bestTaken = copy(currentTaken)
+    return
+  if weight[i] <= remaining:
+    currentTaken[i] = 1
+    search(i+1, remaining-weight[i], value+value[i])
+    currentTaken[i] = 0
+  search(i+1, remaining, value)
+\end{verbatim}
+
+\paragraph{Iterative DFS.}
+\texttt{IterativeDFS} uses \texttt{stack<State>}; a state contains the next
+item index, current weight, current value, and a vector of selected items.
+It pops one state, checks for a completed selection, then pushes the
+exclude-state followed by the feasible include-state. Since the stack is
+last-in-first-out, the include-state is processed first. Each child is made
+by copying the parent state; including an item also appends it to the copied
+selection vector.
+
+\begin{verbatim}
+push initial state (index=0, weight=0, value=0, selected={})
+while stack is not empty:
+  state = pop stack
+  if state.index == n:
+    update best if state.value is larger
+    continue
+  push copy(state) with index advanced          // exclude
+  if state.weight + weight[index] <= W:
+    push copy(state) with item included         // include
+\end{verbatim}
+This simulates recursive DFS without consuming one C++ call frame per item,
+but it does not eliminate per-state copying or the exponential number of
+visited tree nodes.
+
+\paragraph{Breadth-first search.}
+\texttt{solveBFS} uses a FIFO \texttt{queue<BFSNode>}. A node stores item
+index, current weight, current value, and selected items. It updates the
+best result when dequeuing a node, then enqueues the exclusion child and, if
+feasible, the inclusion child. FIFO order visits states by item depth. Each
+child is copied from the parent, including its selected vector. This wide
+frontier is the principal memory risk: many partial subsets at neighboring
+depths can be live simultaneously.
+
+\subsection{Dynamic programming for 0/1 Knapsack}
+\paragraph{State and recurrence.}
+Let $F(i,c)$ be the optimum value using the first $i$ items under capacity
+$c$. The base cases are $F(0,c)=0$ and $F(i,0)=0$. If item $i$ is too heavy,
+it cannot be selected and $F(i,c)=F(i-1,c)$. Otherwise Equation
+\ref{eq:knapsack-recurrence} compares exclusion and inclusion. The recurrence
+is exact because every feasible solution either excludes item $i$ or
+includes exactly one copy of it.
+
+\paragraph{Top-down memoization.}
+The repository's \texttt{Recursive} function starts at the last item and the
+integer capacity. The helper returns zero for a negative item index or zero
+capacity. For each non-base state it looks up the remaining capacity in an
+\texttt{unordered\_map} associated with the current item index. A cache miss
+recursively evaluates exclusion and, if the item weight is nonnegative and
+fits, inclusion. It stores the larger value. After obtaining the optimum,
+the function walks backward through items, recomputing/looking up the
+competing subproblem values to construct the selected-item list.
+
+\begin{verbatim}
+value(i,c):
+  if i < 0 or c == 0: return 0
+  if memo[i] contains c: return memo[i][c]
+  skip = value(i-1,c)
+  take = 0
+  if 0 <= weight[i] <= c:
+    take = itemValue[i] + value(i-1,c-weight[i])
+  memo[i][c] = max(skip,take)
+  return memo[i][c]
+\end{verbatim}
+The code uses one hash map per item row rather than allocating a dense
+$n$-by-$W$ table. This can save space if few states are reached, but hash
+lookups, bucket allocations, and recursion add overhead.
+
+\paragraph{Bottom-up tabulation.}
+The \texttt{iterative} implementation creates a one-dimensional array
+\texttt{dp[0..W]} initialized to zero. For each item it scans capacities in
+descending order from $W$ to the item's integer weight. If taking the item
+improves the value, it updates \texttt{dp[c]} and records a predecessor node
+in a pool; \texttt{last[c]} points to the newest predecessor. Descending
+capacity order prevents the same item from being used more than once in the
+same iteration. The final objective is \texttt{dp[W]}; predecessor links are
+followed and reversed to construct the selected items.
+
+\begin{verbatim}
+dp[0..W] = 0
+last[0..W] = -1
+for each item i:
+  for c = W down to integerWeight[i]:
+    if value[i] + dp[c-integerWeight[i]] > dp[c]:
+      dp[c] = value[i] + dp[c-integerWeight[i]]
+      add predecessor (i,last[c-integerWeight[i]])
+      last[c] = index of new predecessor
+answer = dp[W]
+\end{verbatim}
+
+\paragraph{Small tabulation example.}
+For items $(w,v)=(2,3),(3,4),(4,5)$ and capacity $W=5$, columns below
+represent capacities $0$ through $5$. The table is illustrative, not a
+benchmark measurement.
+\begin{table}[H]
+\centering
+\caption{Illustrative 0/1 DP value table for three small items.}
+\label{tab:dp-example}
+\begin{tabular}{c|rrrrrr}
+\toprule
+Items processed & 0 & 1 & 2 & 3 & 4 & 5\\
+\midrule
+None & 0 & 0 & 0 & 0 & 0 & 0\\
+$(2,3)$ & 0 & 0 & 3 & 3 & 3 & 3\\
+$(2,3),(3,4)$ & 0 & 0 & 3 & 4 & 4 & 7\\
+All three & 0 & 0 & 3 & 4 & 5 & 7\\
+\bottomrule
+\end{tabular}
+\end{table}
+At capacity five, the best value is seven, obtained by selecting the first
+two items. The last row remains seven rather than combining the weight-four
+item with another because no second item fits.
+
+\subsection{Fractional greedy strategies}
+Each strategy sorts a copy of the input items and scans once. If an item fits
+in the remaining capacity, it is taken whole. Otherwise the implementation
+records a fraction equal to remaining capacity divided by item weight and
+stops. The output's \texttt{fraction} field captures partial selection.
+
+\paragraph{Highest value first (Strategy1).}
+Items are sorted by decreasing absolute value using \texttt{std::sort}. This
+rule favors large-value objects without accounting for the capacity they
+consume. It is not guaranteed optimal, even though its measured runtime is
+the lowest among the three strategies in the available size-level means.
+
+\paragraph{Lowest weight first (Strategy2).}
+Items are stable-sorted by increasing weight; equal-weight items are ordered
+by decreasing value. This tends to fit many light items, but does not compare
+their value per unit of capacity. It is also a heuristic, not an optimal
+rule.
+
+\paragraph{Highest value-to-weight ratio first (Strategy3).}
+The implementation uses a bottom-up merge sort in decreasing
+$v_i/w_i$ order. It then greedily takes each item until capacity is filled.
+When the next item does not fit, it takes precisely the fraction needed.
+Under positive weights and divisible items, the exchange argument in
+Section~\ref{sec:theory} proves that this ordering is optimal.
+
+\begin{verbatim}
+sort items by chosen rule
+remaining = capacity
+for item in sorted order:
+  if remaining <= 0: stop
+  if item.weight <= remaining:
+    take 1; remaining -= item.weight
+  else:
+    fraction = remaining / item.weight
+    take fraction; remaining = 0; stop
+\end{verbatim}
+
+\subsection{What the implementations return}
+The benchmark result schema records instance ID, algorithm label, item count,
+repetition, execution time, total value, and total weight. Separate
+\texttt{items.csv} outputs store selected item IDs and fractions. For one
+representative recorded instance, the fractional outputs show distinct
+subsets and partial items; the ratio method returns the highest value. This
+illustrates why objective value, selected set, and runtime are separate
+measurements rather than interchangeable descriptions.

@@ -1,0 +1,88 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Many practical decisions share a common structure: there are more useful
+opportunities than available resources, and selecting one opportunity consumes
+some portion of a limited budget. A delivery vehicle has finite cargo space; a
+project manager has a fixed budget; a computer has a limited amount of memory;
+and a schedule has only a certain number of available hours. In each case,
+the objective is not merely to choose individually attractive options. The
+decision maker must combine them without violating the shared resource limit.
+
+The Knapsack Problem is a compact mathematical model of this situation. Each
+candidate item is assigned a resource cost, usually called its weight, and a
+benefit, usually called its value. A capacity bounds the total selected
+weight. The optimizer seeks a feasible set with maximum total value. The
+simple description hides a rich algorithmic problem: a locally appealing
+choice need not be globally best, and the number of possible combinations
+grows rapidly with the number of items.
+
+\subsection{A motivating example}
+Imagine a hiker who can carry at most 12 kilograms. The available equipment
+includes a 7-kilogram shelter worth 9 utility points, a 5-kilogram food pack
+worth 8 points, a 4-kilogram first-aid kit worth 7 points, and several smaller
+items. A 7-kilogram shelter may have the highest individual value, but taking
+it leaves only 5 kilograms. A combination of the food and first-aid kit
+weighs 9 kilograms and yields 15 points. The best decision depends on
+combinations, not just on ranking items individually.
+
+In the 0/1 version, the hiker either takes the entire first-aid kit or leaves
+it behind. In the fractional version, the model permits taking a fraction of
+an item. Fractionality is realistic for divisible resources such as grain,
+fuel, or bulk material, but is not realistic for indivisible objects such as
+a tent or a laptop. This modeling choice changes the mathematical structure
+and the appropriate algorithm.
+
+\subsection{Why the problem is algorithmically interesting}
+For $n$ indivisible items there are $2^n$ possible subsets. Even if checking
+one subset is quick, exhaustive enumeration becomes expensive as $n$ grows.
+The 0/1 problem also has optimal substructure: once the decision about one
+item is made, the remaining subproblem is another knapsack instance with
+fewer items and reduced capacity. Many branches reach the same
+item-capacity state, allowing dynamic programming to avoid repeated work.
+However, its running time depends on the numeric capacity, giving it
+pseudo-polynomial rather than ordinary polynomial complexity.
+
+Fractional Knapsack has a different property. Because a portion of an item
+may be taken, the optimizer can continually use the remaining capacity on
+the best value per unit of weight. Sorting by this ratio gives an optimal
+greedy algorithm. That proof does not transfer to the 0/1 problem: indivisible
+items can make a combination of lower-density objects more valuable than a
+single locally best choice.
+
+\subsection{Applications and modeling limits}
+Knapsack models or approximates cargo loading, capital budgeting, choosing
+software features under a development budget, allocating memory, selecting
+advertisements under a time limit, and assigning jobs to a bounded resource
+pool. In these applications, ``weight'' need not be physical mass; it is a
+generic cost that consumes a constrained resource. The value also represents
+a modeled benefit, not necessarily money.
+
+Real deployments may require additional constraints: multiple resources,
+dependencies between choices, minimum coverage, fairness conditions, or
+uncertain values. Those variants may need different algorithms. The
+conclusions here apply to the two formulations and the source implementations
+described in this report, rather than to every resource-allocation problem.
+
+\subsection{Scope and research questions}
+The repository implements three exhaustive 0/1 solvers (recursive DFS,
+iterative DFS, and BFS), two 0/1 dynamic programs (top-down memoization and
+bottom-up tabulation), and three Fractional Knapsack strategies (decreasing
+value, increasing weight, and decreasing value-to-weight ratio). This study
+asks:
+\begin{enumerate}
+  \item How do these implementations behave and what costs do their actual
+        data structures introduce?
+  \item What do the existing timings and returned objective values support
+        about the best practical implementation in each family?
+  \item How should capacity and family-level instance characteristics affect
+        interpretation of the results?
+  \item Which claims follow from mathematical guarantees, and which remain
+        observations limited to this benchmark?
+\end{enumerate}
+
+The report deliberately does not convert missing records into timeout claims.
+The result CSVs do not record peak memory or a reliable resource-limit log,
+and the available exact-algorithm runs do not cover the full dataset.
+Accordingly, theoretical explanations and measured outcomes are labeled
+separately throughout.

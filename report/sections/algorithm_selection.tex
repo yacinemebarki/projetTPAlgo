@@ -1,0 +1,73 @@
+\section{Algorithm selection and discussion}
+\label{sec:selection}
+
+\subsection{Exhaustive search versus dynamic programming}
+At small $n$, exhaustive search is simple and exact but its state count
+grows exponentially. On the shared size-10 sample, recursive DFS is the
+fastest of the five exact algorithms in the comparison. By $n=20$,
+bottom-up DP has the lowest mean among the five on common instances and is
+dramatically faster than exhaustive enumeration. The exhaustive methods
+agree on 1,837 shared objective values, while the two DPs agree on 8,689
+shared values. The common five-method comparison at $n=10$ and $n=20$ also
+agrees on returned objective values.
+
+The observed usable coverage is 2,961 instances for recursive DFS
+(largest recorded $n=30$), 2,022 for iterative DFS (largest recorded
+$n=30$), and 1,837 for BFS (largest recorded $n=20$). Top-down DP covers
+8,852 instances through $n=400$; bottom-up covers 11,839 through $n=2,500$,
+although its largest-size point has only two instances. Fractional strategies
+cover all 15,000 source instances, but solve a different mathematical
+variant. These coverage endpoints are not proven maximum solvable sizes:
+missing results may have multiple causes.
+
+DP handles larger item counts because it merges repeated $(i,c)$
+subproblems. Its limitation is the numeric capacity: $O(nW)$ remains
+pseudo-polynomial and can be impractical when $W$ is enormous. For capacities
+too large for a table, alternative exact or approximate methods may be
+needed, but no such method was benchmarked here.
+
+\subsection{Selection matrix}
+\begin{table}[H]
+\centering
+\small
+\caption{Evidence-bounded overall algorithm recommendations.}
+\label{tab:selection-matrix}
+\begin{tabularx}{\linewidth}{l l X X}
+\toprule
+Problem/use case & Recommended method & Why & Main limitation\\
+\midrule
+Small 0/1 exact baseline & Recursive DFS &
+Fastest exhaustive mean on shared small sample; exact &
+Exponential time; non-reentrant global state\\
+Measured moderate-capacity 0/1 & Bottom-up DP &
+Lower shared means from $n=20$--$400$ and broader coverage &
+Pseudo-polynomial in capacity; no measured memory\\
+Sparse 0/1 state space & Top-down DP may be preferable &
+Only reached states are memoized &
+Sparse reachability not recorded; recursion/hash overhead\\
+Fractional, optimal value required & Value/weight ratio &
+Exchange argument proves optimality &
+Slower aggregate mean than highest-value heuristic\\
+Fractional, speed prioritized & Highest value (conditional) &
+Lowest measured mean at every listed size &
+Recorded value lower on most paired instances\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Practical trade-offs}
+The recommendation is conditional, not a universal ranking. If inputs are
+tiny and an implementation baseline is desired, recursive DFS is easy to
+reason about and produced the fastest matched exhaustive results. If the
+capacity is moderate and an exact 0/1 optimum is required, bottom-up DP is
+the best-supported choice in the observed larger common range. If capacity
+is huge or the reachable state set is sparse, top-down may be worth
+considering, but its performance advantage should be verified on the
+intended data.
+
+For Fractional Knapsack, the distinction is stronger: ratio ordering has a
+proof of optimality, whereas speed is a separate objective. Use Strategy1
+only when the measured speed priority outweighs a known loss of value and
+approximation is acceptable. The data provide no quality guarantee for that
+heuristic. Memory-aware selection remains unresolved empirically because
+peak memory was not measured.

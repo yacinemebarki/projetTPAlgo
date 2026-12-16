@@ -1,0 +1,53 @@
+\section{Experimental setup and data handling}
+\label{sec:setup}
+
+\subsection{Dataset}
+The checked dataset contains 15 item-count sizes:
+10, 20, 30, 50, 75, 100, 150, 250, 400, 650, 1,000, 1,600, 2,500,
+4,000, and 10,000. Each size has 1,000 instances, divided across ten
+family labels with 100 instances per family and size, for 15,000 source
+instances. Instance metadata include \texttt{instance\_id}, family, item
+count, replicate, and capacity. The item files include instance ID,
+item index, weight, and profit/value. Capacity and item count in this
+analysis come from source instance metadata, not from a returned solution.
+
+\subsection{Environment and measurement procedure}
+The algorithms are C++ implementations. The benchmark obtains a loaded
+instance before starting the timer and measures the function call using
+\texttt{std::chrono::high\_resolution\_clock}, converting elapsed duration to
+nanoseconds. Dataset loading is outside the timed interval. The callable
+accepts the instance by value, so argument-copy work at the call boundary is
+within the measured call. The default repetition count is one. Result files
+are opened in append mode.
+
+The repository does not document the CPU model, RAM, operating system used
+for the original benchmark, compiler version, optimization flags, or process
+resource limits. Those values are therefore unavailable, not inferred from
+the current analysis machine. The benchmark output records elapsed
+nanoseconds, returned objective value, and returned total weight; separate
+item-result files record selected IDs and fractions. It does not record
+memory consumption.
+\citep{projectdata}
+
+\subsection{Coverage and aggregation}
+Some result CSVs contain multiple rows per instance because they were
+appended to. The analysis first averages usable recorded times for each
+instance ID, then averages those per-instance means by size or family. This
+avoids allowing a repeatedly recorded ID to receive extra weight. Paired
+correctness comparisons use instance IDs present in both algorithm result
+sets. Missing timing values remain unavailable; they are not set to zero.
+Malformed lines without an execution-time field are excluded from timing.
+Joined iterative records can be separated by their next instance ID, but
+the original results remain unchanged.
+
+\input{tables/coverage.tex}
+
+\subsection{Scope of instance-level reporting}
+The source contains thousands of per-instance result rows, whereas this
+report is constrained to 27--30 pages. It therefore includes a fully
+traceable common instance as an example and provides size-level aggregate
+tables and plots for the complete usable coverage. This is not a claim that
+the single example represents the whole dataset. Full CSV records remain
+the authoritative source for per-instance values. No timeouts are reported:
+there are no logs that distinguish a timeout from an algorithm not being run,
+a missing result, or an output-format problem.

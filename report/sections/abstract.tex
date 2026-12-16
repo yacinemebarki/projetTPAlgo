@@ -1,0 +1,32 @@
+\begin{abstract}
+This report studies eight implemented algorithms for two related optimization
+problems: three exhaustive-search solvers and two dynamic programs for 0/1
+Knapsack, plus three greedy strategies for Fractional Knapsack. It combines
+implementation-level analysis with the existing dataset, benchmark CSVs, and
+family-specific graphs. No algorithm was executed and no measurement was
+recreated for this report.
+
+The theoretical analysis explains why subset enumeration grows exponentially,
+why dynamic programming has $O(nW)$ pseudo-polynomial complexity, and why
+decreasing value-to-weight ratio is optimal only when items may be divided.
+The benchmark evidence is incomplete for exact solvers: the three exhaustive
+methods share 1,837 usable instance IDs, top-down and bottom-up DP share 8,689,
+and the three fractional methods have 15,000 paired instances. Within this
+evidence, recursive DFS is the fastest exhaustive implementation on the
+smallest shared sizes; bottom-up DP has broader recorded coverage and lower
+mean time than top-down over the common range from $n=20$ to $n=400$; and
+highest-value-first has the lowest recorded fractional runtime while the
+ratio strategy returns the highest value and has the mathematical
+optimality guarantee.
+
+The family analysis identifies important associations with capacity and
+reachable DP states, but does not attribute causality to family labels.
+Memory, hardware, process limits, and timeout measurements are unavailable.
+Consequently, recommendations are bounded by measured coverage and separate
+empirical speed from correctness and theoretical guarantees.
+\end{abstract}
+
+\noindent\textbf{Keywords:} 0/1 Knapsack; Fractional Knapsack; exhaustive
+search; depth-first search; breadth-first search; dynamic programming;
+pseudo-polynomial complexity; greedy algorithm; benchmarking.
+\clearpage

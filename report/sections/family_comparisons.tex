@@ -1,0 +1,230 @@
+\section{Comparative analysis within algorithm families}
+\label{sec:families}
+
+\subsection{Family I: exhaustive search}
+\paragraph{Direct comparison.}
+All three methods enumerate feasible decision-tree states and are exact. On
+the 1,837 common IDs at $n=10$ and $n=20$, recursive DFS has the lowest
+mean runtime. At $n=20$ within this matched set, the means are about
+2.77 million ns for recursive DFS, 145 million ns for iterative DFS, and
+372 million ns for BFS. All three return the same objective values on the
+shared set.
+
+\paragraph{Why runtimes differ despite the same search tree.}
+The asymptotic search-node count does not capture per-node work. Recursive
+DFS changes a bit in a shared mutable vector and passes scalar state through
+function calls. Its call overhead is real, but the code avoids copying a
+selected-item vector at every edge. Iterative DFS avoids recursive frames,
+yet copies a \texttt{State} containing a vector for each child and may
+reallocate when appending. BFS also copies states and keeps a broad queue
+frontier alive. The measured ordering is consistent with those costs; the
+benchmark does not isolate them, so they remain an implementation-level
+explanation rather than a profiled causal measurement.
+
+\paragraph{Selection and alternatives.}
+For small instances where an exact answer is needed, recursive DFS is the
+best-supported practical selection: it is fastest on the shared sample, has
+linear recursion depth, and agrees with the other exhaustive methods. Its
+file-scope vectors make it unsafe for concurrent calls, and its exponential
+search makes it unsuitable for scaling. Iterative DFS may be preferable when
+recursive depth is undesirable or stack control is important, after
+reducing state-copy overhead. BFS is useful when level-by-level exploration
+itself is required, but the current broad frontier makes it the least
+attractive default under memory constraints. No measured memory ranking or
+larger-scale winner is available.
+
+\subsection{Family II: dynamic programming}
+\paragraph{What the implementations do differently.}
+Top-down memoization evaluates a state only when reached, uses a hash map
+for each item index, and incurs recursive calls and hash-table operations.
+It can be advantageous when feasible choices reach only a small fraction of
+the possible $(i,c)$ pairs. The maps are not prefilled densely, but nodes
+and buckets have allocation and indirection costs.
+
+Bottom-up tabulation initializes capacity arrays, scans capacities in
+descending order for every item, and uses contiguous vector storage. This
+avoids function calls and generally improves locality. Its predictable
+access pattern is useful when most relevant states are required, but its
+loop still depends on numeric $W$ and does work for capacities that may not
+be reached by a sparse recursive traversal. The implementation also stores
+predecessor nodes to rebuild a selected set.
+
+\paragraph{Evidence and selection.}
+Top-down is faster at $n=10$ in the aggregate. Bottom-up has lower mean time
+for the common measured sizes $n=20$ through $n=400$, and broader recorded
+coverage: 11,839 unique timed IDs versus 8,852 for top-down. Objective values
+agree on 8,689 shared IDs. This supports bottom-up as the practical default
+for the dataset's measured moderate-capacity cases. It does not show that
+bottom-up is always faster: at $n=10$ the direction is reversed, and
+top-down could be preferable for genuinely sparse state reachability.
+
+The theoretical factors make the distinction plausible, but do not prove
+the cause of each timing difference. The benchmark does not record states
+visited, hash operations, cache misses, allocation counts, or memory use.
+Consequently, explanations involving recursion, initialization and locality
+are mechanisms implied by the code, while the actual per-input cause remains
+unmeasured.
+
+\subsection{Family III: Fractional Knapsack}
+\begin{table}[H]
+\centering
+\small
+\caption{Comparison of the three implemented fractional strategies.}
+\label{tab:fractional-family}
+\begin{tabularx}{\linewidth}{l l l X}
+\toprule
+Strategy & Ordering & Empirical result & Guarantee and trade-off\\
+\midrule
+Highest value & $v_i$ descending &
+Lowest mean runtime at all 15 sizes &
+Fast recorded heuristic; ignores weight cost and is not optimal\\
+Lowest weight & $w_i$ ascending &
+Not the fastest; lower values than ratio &
+Stable ordering with tie-break; ignores value density\\
+Value/weight ratio & $v_i/w_i$ descending &
+Highest values on paired records &
+Optimal for fractional inputs; sorting and merge-buffer cost\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The ratio algorithm is selected when correctness/optimality is the objective.
+This selection follows from the exchange proof, not from its runtime: in the
+current measurements it is slower than Strategy1 in the size-level
+aggregates. Highest value is an alternative only when the speed advantage is
+more important than the quality loss and the heuristic is acceptable.
+Lowest weight has neither the empirical speed lead nor an optimality
+guarantee in these data. The per-instance count comparison confirms
+Strategy3's value dominance in the recorded pairs, while the mean timing
+comparison shows that the three runtimes are measurably different in this
+benchmark; no statistical significance test or confidence intervals are
+available.
+
+\subsection{Family-specific analysis of the dataset}
+Each family has 100 instances at each size. The checked repository provides
+family labels and capacities but no authoritative definition of how each
+family's weights and values were generated. Therefore, the names are treated
+as identifiers, not as evidence for a particular distributional mechanism.
+The table below gives the observed capacity range and mean for the $n=100$
+source instances, computed from the existing metadata.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Observed source capacity by family at $n=100$ (100 instances per row).}
+\label{tab:family-capacities}
+\begin{tabular}{lrrr}
+\toprule
+Family & Mean capacity & Minimum & Maximum\\
+\midrule
+Almost equal weights & 24,739 & 15,006 & 35,913\\
+Greedy trap & 729 & 504 & 1,000\\
+Inverse strongly correlated & 27,729 & 17,201 & 38,963\\
+Large capacity & 44,530 & 36,342 & 52,794\\
+Multiple optima & 24,074 & 152 & 58,255\\
+Small capacity & 4,941 & 2,174 & 7,994\\
+Strongly correlated & 22,338 & 14,036 & 31,626\\
+Subset sum & 24,444 & 15,330 & 35,762\\
+Uncorrelated & 25,649 & 16,682 & 34,710\\
+Weakly correlated & 25,367 & 16,852 & 35,150\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\input{tables/family_n100.tex}
+
+\paragraph{How to interpret ``which algorithm works better for this family.''}
+At fixed $n$, family-level runtime differences can be associated with
+capacity and with which states are reachable, but the current logs do not
+record DP states visited or the full generator rules. Bottom-up scans a
+capacity-indexed range for every item, so lower capacities can reduce its
+nominal work; top-down may benefit when reachable state pairs are sparse.
+Neither mechanism lets us claim that a family label itself caused a result.
+For example, at $n=100$ the large-capacity family has the largest mean
+capacity and also the largest DP means in the family table. This is
+consistent with capacity affecting DP work. Conversely, multiple-optima has
+a mid-range mean capacity but a very small top-down mean; without state
+counts and generator documentation, attributing that difference to the
+family's name would be speculation.
+
+\paragraph{Ten family observations.}
+\begin{enumerate}
+  \item \textbf{Almost-equal weights:} the $n=100$ capacity mean is 24,739.
+        Bottom-up is faster than top-down in the recorded family means.
+        Similar weights alone do not prove fewer states; the data show an
+        outcome, not the generating cause.
+  \item \textbf{Greedy trap:} its mean capacity is only 729. At $n=100$,
+        both DP means are much smaller than most other family rows, and
+        bottom-up is faster. A smaller capacity is a plausible contributor
+        to lower DP work. The label also describes a difficult family for
+        naive greedy choices in some benchmark conventions, but no
+        0/1-greedy implementation was evaluated here.
+  \item \textbf{Inverse strongly correlated:} the mean capacity is 27,729.
+        Bottom-up is faster than top-down at $n=100$. The name alone does
+        not determine reachable capacity states or runtime.
+  \item \textbf{Large capacity:} this has the highest mean capacity,
+        44,530, and the highest recorded $n=100$ means for both DP
+        implementations. That observation is compatible with the
+        $O(nW)$ capacity dependence, but is not a controlled experiment
+        varying only $W$.
+  \item \textbf{Multiple optima:} its capacity range is broad, 152 to
+        58,255. Top-down has a low mean of about 0.40 million ns while
+        bottom-up is about 9.92 million ns. This may indicate that the
+        memoized search reached relatively few states on these instances,
+        but the state count is unavailable, so this remains a hypothesis.
+  \item \textbf{Small capacity:} mean capacity is 4,941, and both DP means
+        are lower than in the high-capacity families. This aligns with
+        fewer capacity positions to process; no memory measurements were
+        collected.
+  \item \textbf{Strongly correlated:} bottom-up is faster in the observed
+        $n=100$ row. Correlation may affect the values and chosen
+        predecessors, but the result files do not isolate that effect from
+        capacity or other instance properties.
+  \item \textbf{Subset sum:} bottom-up again has lower measured time at
+        $n=100$. The label suggests a relationship between weights and
+        capacity, but the report does not infer a precise generator rule
+        absent documented metadata.
+  \item \textbf{Uncorrelated:} the representative instance
+        \texttt{KB000001} belongs to this family. Its five exact methods
+        that have recorded rows all return value 3,310; bottom-up has no
+        row for this specific ID.
+  \item \textbf{Weakly correlated:} bottom-up is faster than top-down in
+        the $n=100$ means. As with the other correlation labels, the
+        observed result cannot be attributed to correlation alone.
+\end{enumerate}
+
+\subsection{Existing family plots}
+The following figure pages reproduce, without regeneration, the existing
+family-specific graphs. Each pair shows the 0/1 and fractional views for
+the same family. The 0/1 curves stop where usable results stop; the
+fractional algorithms have full recorded coverage. Logarithmic timing axes
+make large differences visible but mean that vertical distances represent
+ratios rather than additive nanoseconds.
+
+\newcommand{\FamilyPanel}[3]{%
+  \begin{subfigure}[t]{0.49\textwidth}
+    \centering
+    \includegraphics[width=\linewidth,height=0.31\textheight,keepaspectratio]{families/#1/#2.png}
+    \caption{#3}
+  \end{subfigure}%
+}
+\newcommand{\FamilyPair}[2]{%
+  \begin{figure}[p]
+    \centering
+    \FamilyPanel{zero-one}{#1}{0/1}
+    \hfill
+    \FamilyPanel{fractional}{#1}{Fractional}
+    \caption{Existing runtime profiles for the #2 family.}
+  \end{figure}
+}
+
+\FamilyPair{almost_equal_weights}{almost-equal-weights}
+\FamilyPair{greedy_trap}{greedy-trap}
+\FamilyPair{inverse_strongly_correlated}{inverse strongly correlated}
+\FamilyPair{large_capacity}{large-capacity}
+\FamilyPair{multiple_optima}{multiple-optima}
+\FamilyPair{small_capacity}{small-capacity}
+\FamilyPair{strongly_correlated}{strongly correlated}
+\FamilyPair{subset_sum}{subset-sum}
+\FamilyPair{uncorrelated}{uncorrelated}
+\FamilyPair{weakly_correlated}{weakly correlated}
