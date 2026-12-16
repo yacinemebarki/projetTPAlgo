@@ -1,0 +1,424 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=24mm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{pgfplots}
+\usepackage{amsmath}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\pgfplotsset{compat=1.18}
+\graphicspath{{graphs/}}
+
+\title{Knapsack Algorithms: Technical Analysis and Evidence-Based Comparison}
+\author{Project team: \textit{add team member names}}
+\date{\today}
+
+\input{graphs/benchmark_plots.tex}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{Executive summary}
+This report documents the implementation and existing benchmark evidence for
+three exhaustive 0/1 Knapsack methods, two exact dynamic programs, and three
+Fractional Knapsack greedy strategies. It does not claim new measurements:
+the analysis reads the C++ implementation, source dataset files, and result
+CSVs already in the repository. No algorithm was run or rebuilt.
+
+The strongest supported choices are:
+\begin{itemize}[nosep]
+  \item \textbf{Small exact 0/1 cases:} Recursive DFS was fastest on the common
+        $n=10,20$ recorded sample, while all three exhaustive approaches
+        agreed on 1,837 shared instance IDs.
+  \item \textbf{Larger exact 0/1 cases:} Bottom-up DP has substantially wider
+        recorded coverage and lower mean time than top-down for $n=20$--$400$;
+        top-down is faster in the aggregate at $n=10$.
+  \item \textbf{Fractional problem:} Value/weight ratio is the theoretically
+        optimal strategy and has the highest recorded values. Highest-value
+        first is the empirical runtime winner at all listed sizes, but is not
+        optimal.
+\end{itemize}
+Memory was not measured, and missing benchmark records cannot be called
+timeouts because no timeout log is stored.
+
+\section{Repository and implementation}
+\subsection{Data types and input}
+\texttt{knpsack.hpp} defines \texttt{Item} (id, weight, value, fraction),
+\texttt{KnapsackInstance} (items, id, type, capacity, replicate), and
+\texttt{KnapsackResult} (total value, total weight, selected items).
+The selected item fraction defaults to one.
+
+\texttt{DatasetLoader} reads paired files under
+\texttt{knapsack\_dataset\_students/knapsack\_nXXXX/}. The instance file
+contains \texttt{instance\_id,family,n,replicate,capacity}; the items file
+contains \texttt{instance\_id,item\_index,weight,profit}. Items are grouped by
+instance ID, then joined to capacity and family metadata; the loader checks
+that each loaded instance has exactly $n$ items.
+
+The source dataset has 15 sizes (10, 20, 30, 50, 75, 100, 150, 250, 400, 650,
+1,000, 1,600, 2,500, 4,000, 10,000). There are 1,000 instances for each size:
+100 from each of 10 families, for 15,000 source instances total.
+
+\subsection{Algorithm entry points}
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Method & Entry point & Source\\
+\midrule
+Recursive DFS & \texttt{RecursiveDFS} & \texttt{knapsack/Exhaustive/RecursiveDFS.cpp}\\
+Iterative DFS & \texttt{IterativeDFS} & \texttt{knapsack/Exhaustive/IterativeDFS.cpp}\\
+BFS & \texttt{solveBFS} & \texttt{knapsack/Exhaustive/BFS.cpp}\\
+Top-down DP & \texttt{Recursive} & \texttt{knapsack/dynamic/Recursive.cpp}\\
+Bottom-up DP & \texttt{iterative} & \texttt{knapsack/dynamic/iterative.cpp}\\
+Highest value & \texttt{Strategy1} & \texttt{FractionalKnapsack/Strategy1.cpp}\\
+Lowest weight & \texttt{Strategy2} & \texttt{FractionalKnapsack/Strategy2.cpp}\\
+Value/weight ratio & \texttt{Strategy3} & \texttt{FractionalKnapsack/Strategy3.cpp}\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Benchmark behavior}
+\texttt{Benchmark::executeBenchmark} obtains each loaded instance before
+starting the clock, then times the call to the algorithm using
+\texttt{high\_resolution\_clock} and writes
+\texttt{duration\_cast<nanoseconds>}. Compilation and dataset loading are
+outside the measured interval. The default repetition count is one. Result
+CSVs are opened in append mode and contain
+\texttt{InstanceID,Algorithm,NumberOfItems,Repetition,ExecutionTime\_ns,TotalValue,TotalWeight}.
+The timer wraps a by-value function call through \texttt{std::function}; any
+argument-copy cost at that call boundary is included. No memory measurement is
+implemented.
+
+\section{Problem definitions and theory}
+\subsection{0/1 Knapsack}
+For $n$ items with weights $w_i$, values $v_i$, and capacity $W$:
+\[
+\max \sum_{i=1}^{n} v_i x_i,\qquad
+\sum_{i=1}^{n}w_i x_i\le W,\qquad x_i\in\{0,1\}.
+\]
+
+\subsection{Fractional Knapsack}
+The objective and capacity constraint are the same, but $x_i\in[0,1]$.
+Partial items are allowed.
+
+\subsection{Algorithm principles and implementation-specific complexity}
+\paragraph{Recursive DFS.}
+The code tracks an index, remaining capacity, current value, and mutable
+selection bitmaps. It explores a feasible include branch and then the exclude
+branch; at a leaf it saves a new best selection. It has no value-bound
+branch-and-bound test. It visits $O(2^n)$ nodes. Since a new best bitmap is
+copied at improving leaves, a conservative implementation-level worst-case
+time bound is $O(n2^n)$; ignoring snapshot-copy cost, the search-node bound is
+$O(2^n)$. Recursion stack and the two selection arrays are $O(n)$ auxiliary
+space. The best-selection state is held in file-scope static vectors, so this
+entry point is not reentrant or safe for concurrent calls.
+
+\paragraph{Iterative DFS.}
+An explicit \texttt{stack<State>} holds index, weight, value, and a vector of
+selected items. It pushes an exclude state and then an include state when
+feasible. There are up to $O(2^n)$ states. The selected-item vector is copied
+with states, which can create $O(n2^n)$ worst-case copy work and state payload
+storage. A simplified node-only representation would have different constants
+and memory behavior; this is the complexity of the implementation as written.
+
+\paragraph{BFS.}
+An explicit queue stores the same type of partial subset state and explores
+states by item depth. Worst-case state count and frontier storage are
+exponential. With selected-item vectors, payload storage can be
+$O(n2^n)$ in the worst case. The queue's broad frontier explains why BFS can
+consume more memory than depth-first traversal, but actual memory is not
+measured here.
+
+\paragraph{Top-down dynamic programming.}
+The recursive function uses state $(i,c)$, with one unordered map per item
+index, and memoizes the better of taking and skipping the current item.
+There are at most $O(nW)$ states and expected $O(1)$ hash lookups, giving
+expected $O(nW)$ time; memo storage is $O(nW)$ and recursion depth is $O(n)$.
+The code uses integer casts for capacity and item weights.
+
+\paragraph{Bottom-up dynamic programming.}
+The code keeps \texttt{dp[0..W]} and updates capacities in descending order for
+each item. This gives $O(nW)$ time. The value and predecessor arrays are
+$O(W)$, but the path reconstruction pool may append on every successful
+improvement, so actual worst-case auxiliary storage is $O(nW)$.
+
+\paragraph{Fractional strategies.}
+All three sort, then scan items and take a final fraction if necessary.
+Strategy1 orders by decreasing value; Strategy2 stable-sorts by increasing
+weight; Strategy3 uses bottom-up merge sort by decreasing value/weight ratio.
+Strategy1's \texttt{std::sort} is $O(n\log n)$; Strategy2's
+\texttt{std::stable\_sort} is $O(n\log n)$ with sufficient scratch memory and
+has a standard-library worst-case fallback of $O(n\log^2 n)$; Strategy3's
+merge sort is $O(n\log n)$. Strategy1's sort uses $O(\log n)$ stack auxiliary
+space; stable sort commonly uses $O(n)$ temporary storage; Strategy3 explicitly
+allocates an $O(n)$ temporary vector. Output selection storage is $O(n)$ for
+all. The ratio theorem assumes positive weights.
+When an item does not fit, each implementation records its selected fraction
+in the returned item; the benchmark writes the first repetition's selected
+items and fractions to the corresponding \texttt{items.csv} output (the
+Strategy1 artifact in the current tree is compressed).
+
+\begin{center}
+\small
+\begin{tabular}{lll}
+\toprule
+Implementation & Worst-case time & Auxiliary space in this code\\
+\midrule
+Recursive DFS & $O(n2^n)$ including best-bitmap copies & $O(n)$\\
+Iterative DFS & $O(n2^n)$ including vector copies & up to $O(n2^n)$ state payload\\
+BFS & $O(n2^n)$ including vector copies & up to $O(n2^n)$ frontier payload\\
+Top-down DP & expected $O(nW)$ & $O(nW)+O(n)$\\
+Bottom-up DP & $O(nW)$ & $O(W)+O(nW)$ path pool\\
+Highest value & $O(n\log n)$ & $O(n)$ including input/output (sort stack $O(\log n)$)\\
+Lowest weight & $O(n\log^2 n)$ worst case; $O(n\log n)$ with buffer & $O(n)$\\
+Value/weight ratio & $O(n\log n)$ & $O(n)$\\
+\bottomrule
+\end{tabular}
+\end{center}
+For DP, $O(nW)$ is pseudo-polynomial in the numeric capacity $W$.
+
+\subsection{Pseudocode corresponding to the implementation}
+\paragraph{Recursive DFS.}
+\begin{verbatim}
+best = 0; current[0..n-1] = 0
+dfs(i, remaining, value):
+  if i == n:
+    if value > best: best=value; bestTaken=current
+    return
+  if weight[i] <= remaining:
+    current[i]=1
+    dfs(i+1, remaining-weight[i], value+value[i])
+    current[i]=0
+  dfs(i+1, remaining, value)
+\end{verbatim}
+\paragraph{Iterative DFS and BFS.}
+\begin{verbatim}
+frontier = stack or queue with initial empty state
+while frontier not empty:
+  s = pop or dequeue
+  update best from s
+  if s.index == n: continue
+  push/enqueue copy of s with next item excluded
+  if next item fits:
+    push/enqueue copy with item included and totals updated
+\end{verbatim}
+\paragraph{Top-down and bottom-up DP.}
+\begin{verbatim}
+topDown(i,c):
+  if base: return 0
+  if memo[i] contains c: return memo[i][c]
+  skip = topDown(i-1,c)
+  take = value[i] + topDown(i-1,c-weight[i]) if weight[i] <= c
+  memo[i][c] = max(skip,take)
+
+dp[0..W]=0
+for item i:
+  for c from W down to integerWeight[i]:
+    if value[i]+dp[c-integerWeight[i]] > dp[c]:
+      update dp[c]; append predecessor node
+\end{verbatim}
+\paragraph{Fractional strategies.}
+\begin{verbatim}
+sort items by:
+  Strategy1: value descending
+  Strategy2: weight ascending (stable; value descending on ties)
+  Strategy3: value/weight descending (merge sort)
+remaining = capacity
+for item in sorted order:
+  if item.weight <= remaining: take all; subtract its weight
+  else: take remaining/item.weight fraction; stop
+\end{verbatim}
+
+\section{Experimental methodology and available coverage}
+The analysis aggregates the repository's existing result CSV rows, matches
+instance IDs to the source instance metadata, and uses the source \texttt{n},
+\texttt{family}, and \texttt{capacity} fields. Timings are first averaged for
+each unique instance ID (where repeated appended rows exist), then the
+instance-level means are averaged by item count. This avoids giving an
+instance extra weight merely because its result CSV was appended to more
+often. All plotted time units are nanoseconds.
+
+The result files contain partial coverage for exact algorithms. Counts below
+are unique IDs with usable recorded timings; the source dataset has 1,000 IDs
+at every size.
+\input{tables/coverage.tex}
+\input{tables/results_by_n.tex}
+
+Recorded CSVs have repetition value 1, but files contain appended runs for
+some instance IDs. Thus, per-instance averages are used when multiple records
+exist. One malformed physical line in the BFS and Recursive files contains a
+valid time but missing result fields; it can still contribute to timing. The
+RecursiveDFS malformed line has no time and is excluded. Joined iterative
+records are separated at the next instance ID. This is data cleaning only;
+source result files were not edited.
+
+\section{Observed comparisons}
+\subsection{Exhaustive search}
+\begin{figure}[ht]
+\centering
+\ExhaustiveRuntimePlot
+\caption{Mean times for the 1,837 instance IDs shared by all three exhaustive
+algorithms, with 1,000 instances at $n=10$ and 837 at $n=20$.}
+\end{figure}
+All three returned the same recorded total value on the 1,837 common IDs.
+Recursive DFS has the lowest matched mean time at both available sizes.
+However, the evidence is limited to $n=10$ and $n=20$ for the three-way
+matched comparison. BFS recorded data only through $n=20$; iterative DFS has
+22 records at $n=30$; recursive DFS has 961. Missing cases are not labelled
+timeouts because no timeout/resource log exists.
+
+\subsection{Dynamic programming}
+\begin{figure}[ht]
+\centering
+\DynamicRuntimePlot
+\caption{Existing DP timing means by size. Coverage differs by algorithm.}
+\end{figure}
+The two DP implementations returned equal values on 8,689 common IDs.
+Top-down is faster on the full $n=10$ aggregate (75,404 ns versus 111,190 ns).
+For $n=20$--$400$, bottom-up has lower mean time in existing data and broader
+coverage. At $n=2{,}500$, bottom-up has only two recorded instances; do not
+treat that point as a stable size-level estimate.
+
+\subsection{Exhaustive search versus DP}
+\begin{figure}[ht]
+\centering
+\ExhaustiveVsDynamicPlot
+\caption{All five 0/1 implementations on the same 1,837 common IDs.}
+\end{figure}
+On the $n=10,20$ shared input, recursive DFS is fastest at $n=10$. At $n=20$,
+bottom-up DP has the lowest mean among these methods and is substantially
+faster than exhaustive search. This matches the theoretical expectation that
+DP reuses overlapping subproblems while subset search expands exponentially.
+
+\subsection{Fractional strategies}
+\begin{figure}[ht]
+\centering
+\FractionalRuntimePlot
+\caption{Mean runtime over all 15,000 fractional-strategy instances.}
+\end{figure}
+Each strategy has 1,000 recorded unique instances at all 15 sizes. Highest
+value first has the lowest aggregate mean runtime at every size. Strategy3 is
+slower but is the only one with a general optimality guarantee.
+
+\begin{figure}[ht]
+\centering
+\FractionalQualityPlot
+\caption{Mean per-instance solution value relative to the ratio strategy.}
+\end{figure}
+\input{tables/fractional_quality.tex}
+Strategy3's total value is at least that of each heuristic on all 15,000
+paired instances. It strictly exceeds Strategy1 on 8,474 cases and ties on
+6,526; it strictly exceeds Strategy2 on 10,449 and ties on 4,551. This agrees
+with the fractional-knapsack exchange argument: taking the highest density
+available item first is optimal when fractions are permitted.
+
+\paragraph{Why the strategies differ.}
+Highest-value-first ignores the weight cost of a valuable item. Lowest-weight-
+first ignores how much value each unit of weight yields. Either local ordering
+can spend capacity on an inferior combination. Ratio ordering maximizes the
+value gained per unit capacity at every step; if a solution used a lower-ratio
+weight while leaving higher-ratio weight available, swapping that capacity
+would not reduce value. This argument depends on fractional choices and does
+not prove optimality for 0/1 Knapsack.
+
+\section{Family analysis}
+The source data contain 10 families, each with 100 instances at every
+item-count size. Separate 0/1 and fractional family plots are included in the
+Beamer appendix under \texttt{graphs/families/}; these image assets were copied
+from the repository's existing \texttt{result/graph/families/} outputs.
+They were not regenerated for this report.
+
+\input{tables/family_n100.tex}
+
+At $n=100$, family-level mean times vary considerably for DP: the top-down
+mean ranges from about $0.40$ million ns on multiple-optima to $831$ million
+ns on large-capacity. Bottom-up ranges from $1.52$ million ns on small-capacity
+to $48.8$ million ns on large-capacity. Fractional strategy timing also
+differs by family, though remains much smaller than the DP timings on these
+instances. These are descriptive associations, not isolated causal effects.
+
+\section{Correctness and solution quality}
+\subsection{0/1 algorithms}
+Recorded total values for the three exhaustive algorithms agree on all
+1,837 common IDs. Top-down and bottom-up agree on all 8,689 common IDs.
+The exhaustive/DP shared comparison also agrees on the 1,837 common IDs used
+in the five-way runtime plot. Equality here refers to returned objective
+values, not identical selected item sets.
+
+\subsection{Fractional methods}
+Strategy3's solution value is never below the other two strategies in the
+15,000-instance paired records; it is strictly higher as summarized above.
+At $n=10{,}000$, mean recorded values are 2,567,930.648 (highest value),
+2,481,389.583 (lowest weight), and 2,749,559.563 (ratio). Ratio is the
+theoretically optimal approach for fractional inputs. Highest total value can
+still lose because it ignores weight cost; lowest weight can lose because it
+ignores value density.
+
+\section{Memory, scalability, and selection}
+\textbf{Measured memory: unavailable.} No result CSV field or implementation
+instrumentation stores peak RSS or allocated bytes. Theoretical state storage
+therefore provides the only memory comparison in this report.
+
+\paragraph{Why DFS and BFS differ in memory.}
+DFS follows one branch deeply and retains a smaller frontier; recursive DFS
+uses an $O(n)$ call stack. BFS holds many states from the current level at
+once, potentially an exponential-width frontier. In this code, each queued or
+stacked state also owns a selected-item vector, increasing payload memory.
+This is a theoretical explanation, not a measured RSS result.
+
+\paragraph{Why DP depends on capacity.}
+The bottom-up loops across capacities for every item, so a larger numeric
+capacity directly increases work and the value table size. Top-down only
+materializes reached states, but may still approach $nW$ states. Both are
+pseudo-polynomial and may be infeasible for extremely large capacities even
+when $n$ is moderate.
+
+\begin{itemize}
+  \item \textbf{Exhaustive:} recursive DFS minimizes retained frontier state
+        and is fastest in the small common sample. BFS retains a wide frontier;
+        iterative DFS/BFS also copy selected-item vectors. Choose recursive DFS
+        as a small-instance correctness baseline, not a scalable solver.
+  \item \textbf{0/1 DP:} bottom-up is the practical empirical choice for this
+        dataset: its common-instance values agree with top-down and its
+        observed coverage is wider. Top-down may be preferable when reachable
+        states are sparse. Very large $W$ remains a risk for both.
+  \item \textbf{Fractional:} choose ratio for exact optimality; choose
+        highest-value first only when speed is more important than solution
+        quality and the heuristic is acceptable. Lowest weight has no
+        optimality guarantee and was not fastest in the aggregate.
+\end{itemize}
+
+\section{Limitations and unanswered empirical questions}
+\begin{enumerate}
+  \item No memory, peak RSS, timeout, or process-resource logs are available.
+  \item Benchmark repetition defaults to one; appended results do not encode a
+        controlled repeat group distinct from \texttt{Repetition=1}.
+  \item Exact-method coverage is incomplete at several sizes. The results
+        cannot identify a reliable maximum-solvable size.
+  \item Some source output rows are malformed or joined; unusable times are
+        excluded, and missing values are never reconstructed.
+  \item Existing data do not establish timing confidence intervals or hardware
+        portability.
+  \item Dynamic programming casts capacities and weights to integers; the
+        source dataset uses integer-valued data, but arbitrary fractional
+        0/1 inputs would require a different representation.
+\end{enumerate}
+
+\section{Conclusion}
+The evidence supports recursive DFS as the fastest exact brute-force choice
+for the small shared sample, bottom-up DP as the best practical 0/1 method in
+the available larger results, and ratio-ordered greedy as the correct
+Fractional Knapsack algorithm. The empirical speed winner among fractional
+strategies is highest-value first, but that speed does not compensate for its
+lower solution quality when optimality is required. Conclusions are bounded
+by partial coverage, appended measurements, and the absence of memory and
+timeout records.
+
+\end{document}

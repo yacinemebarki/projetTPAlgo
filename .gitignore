@@ -35,3 +35,23 @@ Debug/
 Release/
 x64/
 Win32/
+
+# LaTeX build artifacts (keep sources, tables, and graph assets)
+presentation_materials/*.aux
+presentation_materials/*.bbl
+presentation_materials/*.bcf
+presentation_materials/*.blg
+presentation_materials/*.fdb_latexmk
+presentation_materials/*.fls
+presentation_materials/*.lof
+presentation_materials/*.log
+presentation_materials/*.lot
+presentation_materials/*.nav
+presentation_materials/*.out
+presentation_materials/*.pdf
+presentation_materials/*.run.xml
+presentation_materials/*.snm
+presentation_materials/*.synctex.gz
+presentation_materials/*.toc
+presentation_materials/*.vrb
+presentation_materials/*.xdv

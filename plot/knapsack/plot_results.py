@@ -70,16 +70,18 @@ def _load_capacities() -> pd.DataFrame:
         if frame.empty:
             continue
         instance_col = _column_name(frame.columns, "instance_id", "InstanceID")
+        family_col = _column_name(frame.columns, "family", "Family")
         count_col = _column_name(frame.columns, "n", "NumberOfItems")
         capacity_col = _column_name(frame.columns, "capacity", "Capacity")
         frames.append(
             frame.rename(
                 columns={
                     instance_col: "InstanceID",
+                    family_col: "Family",
                     count_col: "NumberOfItems",
                     capacity_col: "Capacity",
                 }
-            )[["InstanceID", "NumberOfItems", "Capacity"]]
+            )[["InstanceID", "Family", "NumberOfItems", "Capacity"]]
         )
 
     if not frames:
@@ -87,13 +89,14 @@ def _load_capacities() -> pd.DataFrame:
 
     capacities = pd.concat(frames, ignore_index=True)
     capacities["InstanceID"] = capacities["InstanceID"].astype(str).str.strip()
+    capacities["Family"] = capacities["Family"].astype(str).str.strip()
     capacities["NumberOfItems"] = pd.to_numeric(
         capacities["NumberOfItems"], errors="raise"
     )
     capacities["Capacity"] = pd.to_numeric(capacities["Capacity"], errors="raise")
     capacities = capacities.drop_duplicates()
 
-    for column in ("NumberOfItems", "Capacity"):
+    for column in ("Family", "NumberOfItems", "Capacity"):
         conflicting = capacities.groupby("InstanceID")[column].nunique()
         conflicting = conflicting[conflicting > 1]
         if not conflicting.empty:
@@ -219,6 +222,45 @@ def _load_algorithm_data(algorithm_name: str) -> pd.DataFrame:
     return data
 
 
+def plot_family_comparisons(algorithm_names: list[str]) -> None:
+    """Save per-family plots, keeping 0-1 and fractional algorithms separate."""
+    if not algorithm_names:
+        raise ValueError("Provide at least one algorithm name to compare.")
+
+    data = pd.concat(
+        [_load_algorithm_data(name) for name in algorithm_names],
+        ignore_index=True,
+    )
+    fractional_algorithms = {"Strategy1", "Strategy2", "Strategy3"}
+    algorithm_groups = {
+        "0-1": [name for name in algorithm_names if name not in fractional_algorithms],
+        "fractional": [
+            name for name in algorithm_names if name in fractional_algorithms
+        ],
+    }
+
+    for problem_type, group_algorithms in algorithm_groups.items():
+        if not group_algorithms:
+            continue
+        problem_data = data.loc[data["Algorithm"].isin(group_algorithms)]
+        type_dir = GRAPHS_DIR / "families" / problem_type
+        type_dir.mkdir(parents=True, exist_ok=True)
+
+        for family in sorted(problem_data["Family"].unique()):
+            family_data = problem_data.loc[problem_data["Family"] == family]
+            _save_plot(
+                family_data,
+                "NumberOfItems",
+                "Number of items",
+                type_dir / f"{family}_time_vs_number_of_items.png",
+                title=(
+                    f"{family} ({problem_type}): average execution time "
+                    "vs. number of items"
+                ),
+                compare=True,
+            )
+
+
 def plot_algorithm(algorithm_name: str) -> None:
     """Extract, clean, and plot the CSV belonging to one algorithm."""
     data = _load_algorithm_data(algorithm_name)
@@ -281,6 +323,7 @@ def plot_all_algorithms() -> None:
     compare_algorithms(["BFS", "IterativeDFS", "RecursiveDFS"])
     compare_algorithms(["iterative", "Recursive"])
     compare_algorithms(["Strategy1", "Strategy2", "Strategy3"])
+    plot_family_comparisons(algorithm_names)
 
 
 if __name__ == "__main__":
